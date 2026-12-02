@@ -16,8 +16,8 @@ if not BOT_TOKEN:
 # ✅ Render'dagi service URL (Render > Settings da ko'rinadi, masalan: checker-bot-e8x6.onrender.com)
 RENDER_URL = os.environ.get("RENDER_URL", "")  # https:// bilan, oxirida / yo'q
 
-ADMIN_WEBAPP_URL = "https://checker-1f78.vercel.app/admin.html"
-MANAGER_WEBAPP_URL = "https://checker-1f78.vercel.app/index.html"
+ADMIN_WEBAPP_URL = "https://checker-uz.vercel.app/admin.html"
+MANAGER_WEBAPP_URL = "https://checker-uz.vercel.app"
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
