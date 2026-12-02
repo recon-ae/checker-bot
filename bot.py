@@ -8,7 +8,7 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 
 logging.basicConfig(level=logging.INFO)
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "BOT_FATHERDAN_OLINGAN_TOKEN")
+BOT_TOKEN = os.environ.get("8749060005:AAEdrMYCLlII_d_p6I3R_pkZyoiLqNP9DSA")
 
 ADMIN_WEBAPP_URL = "https://checker-1f78.vercel.app/admin.html"
 MANAGER_WEBAPP_URL = "https://checker-1f78.vercel.app/index.html"
