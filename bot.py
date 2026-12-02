@@ -17,7 +17,7 @@ if not BOT_TOKEN:
 RENDER_URL = os.environ.get("RENDER_URL", "")  # https:// bilan, oxirida / yo'q
 
 ADMIN_WEBAPP_URL = "https://checker-uz.vercel.app/admin.html"
-MANAGER_WEBAPP_URL = "https://checker-uz.vercel.app"
+MANAGER_WEBAPP_URL = "https://checker-uz.vercel.app/manager.html"
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
