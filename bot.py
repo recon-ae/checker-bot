@@ -6,7 +6,7 @@ from aiogram import Router, types
 router = Router()
 
 # O'zingizning Telegram ID raqamingizni Render Environment'ga OWNER_ID qilib qo'shing
-OWNER_ID = int(os.environ.get("OWNER_ID", "0"))
+OWNER_ID = int(os.environ.get("OWNER_ID", "1895117608"))
 STATE_FILE = "business_state.json"
 
 
