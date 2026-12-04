@@ -1,11 +1,12 @@
+import asyncio
 import json
 import os
 from datetime import date, datetime, timezone
-from aiogram import Router, types
+from aiogram import Bot, Dispatcher, Router, types
 
 router = Router()
 
-# O'zingizning Telegram ID raqamingizni Render Environment'ga OWNER_ID qilib qo'shing
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 OWNER_ID = int(os.environ.get("OWNER_ID", "1895117608"))
 STATE_FILE = "business_state.json"
 
@@ -41,8 +42,7 @@ async def on_business_message(message: types.Message):
     chat_state = state.get(user_id_str, {})
     today_str = date.today().isoformat()
 
-    # 1. Agar xabarni yuboruvchi SIZ bo'lsangiz (siz mijozga yozyapsiz):
-    # Bot javob bermaydi va "siz suhbatga qo'shildingiz" deb belgilab qo'yadi
+    # 1. Xabarni yuboruvchi SIZ bo'lsangiz: bot javob bermaydi
     if message.from_user.id == message.chat.id or message.from_user.id == OWNER_ID:
         chat_state["last_owner_message_at"] = datetime.now(timezone.utc).isoformat()
         chat_state["owner_engaged_date"] = today_str
@@ -71,12 +71,11 @@ async def on_business_message(message: types.Message):
             disable_web_page_preview=True,
         )
 
-    # 3. Agar bugun siz allaqachon shu odamga yozgan bo'lsangiz, bot javob bermaydi
+    # 3. Bugun siz shu odamga yozgan bo'lsangiz — bot javob bermaydi
     if chat_state.get("owner_engaged_date") == today_str:
         return
 
-    # 4. Bugun bot bu odamga allaqachon javob bergan bo'lsa, yana yozmaydi
-    # (Ertasi kuni today_str o'zgarganda yana 1 marta javob beradi)
+    # 4. Bugun bot bu odamga allaqachon avto-javob bergan bo'lsa — yana yozmaydi
     if chat_state.get("last_auto_reply_date") == today_str:
         return
 
@@ -88,3 +87,20 @@ async def on_business_message(message: types.Message):
     chat_state["last_auto_reply_date"] = today_str
     state[user_id_str] = chat_state
     save_state(state)
+
+
+async def main() -> None:
+    if not BOT_TOKEN:
+        raise ValueError("BOT_TOKEN topilmadi! Render Environment sozlamasiga BOT_TOKEN qo'shing.")
+
+    bot = Bot(token=BOT_TOKEN)
+    dp = Dispatcher()
+    dp.include_router(router)
+
+    # Agar avval webhook o'rnatilgan bo'lsa, polling ishlashi uchun tozalab yuboradi
+    await bot.delete_webhook(drop_pending_updates=False)
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
