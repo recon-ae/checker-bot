@@ -2,12 +2,14 @@ import asyncio
 import json
 import os
 from datetime import date, datetime, timezone
+from aiohttp import web
 from aiogram import Bot, Dispatcher, Router, types
 
 router = Router()
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 OWNER_ID = int(os.environ.get("OWNER_ID", "1895117608"))
+PORT = int(os.environ.get("PORT", "10000"))
 STATE_FILE = "business_state.json"
 
 
@@ -89,15 +91,30 @@ async def on_business_message(message: types.Message):
     save_state(state)
 
 
+async def healthcheck(request: web.Request) -> web.Response:
+    return web.Response(text="OK")
+
+
+async def start_web_server() -> None:
+    app = web.Application()
+    app.router.add_get("/", healthcheck)
+    app.router.add_get("/health", healthcheck)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=PORT)
+    await site.start()
+
+
 async def main() -> None:
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN topilmadi! Render Environment sozlamasiga BOT_TOKEN qo'shing.")
+
+    await start_web_server()
 
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher()
     dp.include_router(router)
 
-    # Agar avval webhook o'rnatilgan bo'lsa, polling ishlashi uchun tozalab yuboradi
     await bot.delete_webhook(drop_pending_updates=False)
     await dp.start_polling(bot)
 
