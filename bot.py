@@ -1,7 +1,5 @@
 import asyncio
-import json
 import os
-from datetime import date, datetime, timezone
 from aiohttp import web
 from aiogram import Bot, Dispatcher, Router, types
 
@@ -10,22 +8,8 @@ router = Router()
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 OWNER_ID = int(os.environ.get("OWNER_ID", "1895117608"))
 PORT = int(os.environ.get("PORT", "10000"))
-STATE_FILE = "business_state.json"
 
-
-def load_state() -> dict:
-    if not os.path.exists(STATE_FILE):
-        return {}
-    try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def save_state(data: dict) -> None:
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+AUTO_REPLY_TEXT = "Assalomu alaykum! Xabaringizni oldik, tez orada javob beramiz."
 
 
 def make_user_link(user: types.User) -> str:
@@ -39,56 +23,42 @@ async def on_business_message(message: types.Message):
     if not message.from_user:
         return
 
-    user_id_str = str(message.chat.id)
-    state = load_state()
-    chat_state = state.get(user_id_str, {})
-    today_str = date.today().isoformat()
-
-    # 1. Xabarni yuboruvchi SIZ bo'lsangiz: bot javob bermaydi
-    if message.from_user.id == message.chat.id or message.from_user.id == OWNER_ID:
-        chat_state["last_owner_message_at"] = datetime.now(timezone.utc).isoformat()
-        chat_state["owner_engaged_date"] = today_str
-        state[user_id_str] = chat_state
-        save_state(state)
-        return
-
-    # 2. Mijoz yozdi — sizga (OWNER_ID) xabar yuborish
-    client = message.from_user
-    client_name = " ".join(filter(None, [client.first_name, client.last_name])) or "Noma'lum"
-    username_text = f"@{client.username}" if client.username else "yo'q"
-    link = make_user_link(client)
+    sender = message.from_user
+    sender_name = " ".join(filter(None, [sender.first_name, sender.last_name])) or "Noma'lum"
+    username_text = f"@{sender.username}" if sender.username else "yo'q"
+    link = make_user_link(sender)
     msg_preview = message.text or message.caption or "[Media / boshqa xabar]"
+    is_from_owner = sender.id == OWNER_ID
 
     if OWNER_ID:
-        notify_text = (
-            "📩 <b>Yangi biznes xabar!</b>\n\n"
-            f"👤 <b>Kimdan:</b> {client_name} ({username_text})\n"
-            f"💬 <b>Xabar:</b> {msg_preview}\n"
-            f"🔗 <a href=\"{link}\">Chatga o'tib javob berish</a>"
-        )
-        await message.bot.send_message(
-            chat_id=OWNER_ID,
-            text=notify_text,
-            parse_mode="HTML",
-            disable_web_page_preview=True,
-        )
+        if is_from_owner:
+            notify_text = (
+                "📤 <b>Biznes chatda siz yozdingiz!</b>\n\n"
+                f"💬 <b>Xabar:</b> {msg_preview}\n"
+                f"🔗 <a href=\"{link}\">Chatga o'tish</a>"
+            )
+        else:
+            notify_text = (
+                "📩 <b>Yangi biznes xabar!</b>\n\n"
+                f"👤 <b>Kimdan:</b> {sender_name} ({username_text})\n"
+                f"💬 <b>Xabar:</b> {msg_preview}\n"
+                f"🔗 <a href=\"{link}\">Chatga o'tib javob berish</a>"
+            )
+        try:
+            await message.bot.send_message(
+                chat_id=OWNER_ID,
+                text=notify_text,
+                parse_mode="HTML",
+                disable_web_page_preview=True,
+            )
+        except Exception as e:
+            print(f"OWNER_ID ({OWNER_ID}) ga xabar yuborishda xato: {e}")
 
-    # 3. Bugun siz shu odamga yozgan bo'lsangiz — bot javob bermaydi
-    if chat_state.get("owner_engaged_date") == today_str:
-        return
-
-    # 4. Bugun bot bu odamga allaqachon avto-javob bergan bo'lsa — yana yozmaydi
-    if chat_state.get("last_auto_reply_date") == today_str:
-        return
-
-    # 5. Boshida 1 marta (va ertasi kuni yana yozsa 1 marta) avtomatik javob
-    await message.answer(
-        "Assalomu alaykum! Xabaringizni oldik, tez orada javob beramiz."
-    )
-
-    chat_state["last_auto_reply_date"] = today_str
-    state[user_id_str] = chat_state
-    save_state(state)
+    # Kim yozsa ham va avval to'xtagan/jim bo'lgan bo'lsa ham har safar javob beradi
+    try:
+        await message.answer(AUTO_REPLY_TEXT)
+    except Exception as e:
+        print(f"Mijozga javob yuborishda xato: {e}")
 
 
 async def healthcheck(request: web.Request) -> web.Response:
@@ -108,13 +78,10 @@ async def start_web_server() -> None:
 async def main() -> None:
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN topilmadi! Render Environment sozlamasiga BOT_TOKEN qo'shing.")
-
     await start_web_server()
-
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher()
     dp.include_router(router)
-
     await bot.delete_webhook(drop_pending_updates=False)
     await dp.start_polling(bot)
 
