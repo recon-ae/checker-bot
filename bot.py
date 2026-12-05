@@ -1,21 +1,119 @@
 import asyncio
 import os
+from datetime import datetime, timedelta, timezone
 from aiohttp import web
 from aiogram import Bot, Dispatcher, Router, types
+from aiogram.filters import CommandStart
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 router = Router()
 
+
+def safe_int(value: str | None, default: int) -> int:
+    if not value:
+        return default
+    try:
+        return int(value.strip())
+    except ValueError:
+        return default
+
+
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
-OWNER_ID = int(os.environ.get("OWNER_ID", "1895117608"))
-PORT = int(os.environ.get("PORT", "10000"))
+OWNER_ID = safe_int(os.environ.get("OWNER_ID"), 1895117608)
+PORT = safe_int(os.environ.get("PORT"), 10000)
+
+# Toshkent vaqti (UTC+5) bo'yicha har kungi ertalabki vaqt
+TASHKENT_TZ = timezone(timedelta(hours=5))
+MORNING_HOUR = safe_int(os.environ.get("MORNING_HOUR"), 8)
+MORNING_MINUTE = safe_int(os.environ.get("MORNING_MINUTE"), 0)
+
+# Web App va boshqa bot/havolalar
+WEB_APP_URL = os.environ.get("WEB_APP_URL", "").strip()
+SECOND_BOT_URL = os.environ.get("SECOND_BOT_URL", "").strip()
 
 AUTO_REPLY_TEXT = "Assalomu alaykum! Xabaringizni oldik, tez orada javob beramiz."
+
+MORNING_MESSAGE_TEXT = (
+    "🌅 <b>Xayrli tong!</b>\n\n"
+    "Men tayyorman, sizchi tayyormisiz?\n"
+    "Tayyor bo‘lsangiz, quyidagi tugmalarni bosing va o‘zingizga tegishli botga kiring."
+)
 
 
 def make_user_link(user: types.User) -> str:
     if user.username:
         return f"https://t.me/{user.username}"
     return f"tg://user?id={user.id}"
+
+
+def build_morning_keyboard() -> types.InlineKeyboardMarkup | None:
+    kb = InlineKeyboardBuilder()
+    has_button = False
+
+    if WEB_APP_URL.startswith("https://"):
+        kb.button(
+            text="🌐 Web App ochish",
+            web_app=types.WebAppInfo(url=WEB_APP_URL),
+        )
+        has_button = True
+
+    if SECOND_BOT_URL.startswith(("https://", "http://", "tg://")):
+        kb.button(
+            text="🤖 Botga kirish",
+            url=SECOND_BOT_URL,
+        )
+        has_button = True
+
+    if not has_button:
+        return None
+
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+async def send_morning_greeting(bot: Bot) -> None:
+    if not OWNER_ID:
+        return
+    try:
+        await bot.send_message(
+            chat_id=OWNER_ID,
+            text=MORNING_MESSAGE_TEXT,
+            parse_mode="HTML",
+            reply_markup=build_morning_keyboard(),
+        )
+        print(f"Ertalabki xabar {OWNER_ID} ga yuborildi (UTC+5).")
+    except Exception as e:
+        print(f"Ertalabki xabar yuborishda xato: {e}")
+
+
+async def morning_scheduler(bot: Bot) -> None:
+    last_sent_date = None
+    while True:
+        now_tashkent = datetime.now(TASHKENT_TZ)
+        today_str = now_tashkent.strftime("%Y-%m-%d")
+
+        if (
+            now_tashkent.hour == MORNING_HOUR
+            and now_tashkent.minute == MORNING_MINUTE
+            and last_sent_date != today_str
+        ):
+            await send_morning_greeting(bot)
+            last_sent_date = today_str
+            await asyncio.sleep(65)
+        else:
+            await asyncio.sleep(15)
+
+
+@router.message(CommandStart())
+async def on_start(message: types.Message):
+    if message.from_user and message.from_user.id == OWNER_ID:
+        await message.answer(
+            MORNING_MESSAGE_TEXT,
+            parse_mode="HTML",
+            reply_markup=build_morning_keyboard(),
+        )
+    else:
+        await message.answer("Assalomu alaykum! Bu bot faqat administrator va rahbar uchun.")
 
 
 @router.business_message()
@@ -54,11 +152,11 @@ async def on_business_message(message: types.Message):
         except Exception as e:
             print(f"OWNER_ID ({OWNER_ID}) ga xabar yuborishda xato: {e}")
 
-    # Kim yozsa ham va avval to'xtagan/jim bo'lgan bo'lsa ham har safar javob beradi
-    try:
-        await message.answer(AUTO_REPLY_TEXT)
-    except Exception as e:
-        print(f"Mijozga javob yuborishda xato: {e}")
+    if not is_from_owner:
+        try:
+            await message.answer(AUTO_REPLY_TEXT)
+        except Exception as e:
+            print(f"Mijozga javob yuborishda xato: {e}")
 
 
 async def healthcheck(request: web.Request) -> web.Response:
@@ -83,7 +181,12 @@ async def main() -> None:
     dp = Dispatcher()
     dp.include_router(router)
     await bot.delete_webhook(drop_pending_updates=False)
-    await dp.start_polling(bot)
+
+    scheduler_task = asyncio.create_task(morning_scheduler(bot))
+    try:
+        await dp.start_polling(bot)
+    finally:
+        scheduler_task.cancel()
 
 
 if __name__ == "__main__":
