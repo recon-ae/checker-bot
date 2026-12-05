@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from aiohttp import web
 from aiogram import Bot, Dispatcher, Router, types
 from aiogram.filters import CommandStart
-from aiogram.utils.keyboard import InlineKeyboardBuilder
+from aiogram.utils.keyboard import ReplyKeyboardBuilder
 
 router = Router()
 
@@ -27,9 +27,13 @@ TASHKENT_TZ = timezone(timedelta(hours=5))
 MORNING_HOUR = safe_int(os.environ.get("MORNING_HOUR"), 8)
 MORNING_MINUTE = safe_int(os.environ.get("MORNING_MINUTE"), 0)
 
-# Web App va boshqa bot/havolalar
-WEB_APP_URL = os.environ.get("WEB_APP_URL", "").strip()
-SECOND_BOT_URL = os.environ.get("SECOND_BOT_URL", "").strip()
+# Administrator va Rahbar Web App manzillari (https:// bilan boshlanishi shart)
+DEFAULT_WEB_APP_URL = os.environ.get("WEB_APP_URL", "").strip()
+ADMIN_WEB_APP_URL = os.environ.get("ADMIN_WEB_APP_URL", DEFAULT_WEB_APP_URL).strip()
+MANAGER_WEB_APP_URL = os.environ.get("MANAGER_WEB_APP_URL", DEFAULT_WEB_APP_URL).strip()
+
+BTN_ADMIN = "🛠️ Administratorman"
+BTN_MANAGER = "👔 Rahbarman"
 
 AUTO_REPLY_TEXT = "Assalomu alaykum! Xabaringizni oldik, tez orada javob beramiz."
 
@@ -46,29 +50,27 @@ def make_user_link(user: types.User) -> str:
     return f"tg://user?id={user.id}"
 
 
-def build_morning_keyboard() -> types.InlineKeyboardMarkup | None:
-    kb = InlineKeyboardBuilder()
-    has_button = False
+def build_role_keyboard() -> types.ReplyKeyboardMarkup:
+    kb = ReplyKeyboardBuilder()
 
-    if WEB_APP_URL.startswith("https://"):
+    if ADMIN_WEB_APP_URL.startswith("https://"):
         kb.button(
-            text="🌐 Web App ochish",
-            web_app=types.WebAppInfo(url=WEB_APP_URL),
+            text=BTN_ADMIN,
+            web_app=types.WebAppInfo(url=ADMIN_WEB_APP_URL),
         )
-        has_button = True
+    else:
+        kb.button(text=BTN_ADMIN)
 
-    if SECOND_BOT_URL.startswith(("https://", "http://", "tg://")):
+    if MANAGER_WEB_APP_URL.startswith("https://"):
         kb.button(
-            text="🤖 Botga kirish",
-            url=SECOND_BOT_URL,
+            text=BTN_MANAGER,
+            web_app=types.WebAppInfo(url=MANAGER_WEB_APP_URL),
         )
-        has_button = True
-
-    if not has_button:
-        return None
+    else:
+        kb.button(text=BTN_MANAGER)
 
     kb.adjust(1)
-    return kb.as_markup()
+    return kb.as_markup(resize_keyboard=True)
 
 
 async def send_morning_greeting(bot: Bot) -> None:
@@ -79,7 +81,7 @@ async def send_morning_greeting(bot: Bot) -> None:
             chat_id=OWNER_ID,
             text=MORNING_MESSAGE_TEXT,
             parse_mode="HTML",
-            reply_markup=build_morning_keyboard(),
+            reply_markup=build_role_keyboard(),
         )
         print(f"Ertalabki xabar {OWNER_ID} ga yuborildi (UTC+5).")
     except Exception as e:
@@ -110,10 +112,32 @@ async def on_start(message: types.Message):
         await message.answer(
             MORNING_MESSAGE_TEXT,
             parse_mode="HTML",
-            reply_markup=build_morning_keyboard(),
+            reply_markup=build_role_keyboard(),
         )
     else:
         await message.answer("Assalomu alaykum! Bu bot faqat administrator va rahbar uchun.")
+
+
+@router.message(lambda msg: msg.text in (BTN_ADMIN, BTN_MANAGER))
+async def on_role_button(message: types.Message):
+    if not message.from_user or message.from_user.id != OWNER_ID:
+        return
+
+    role_label = "Administrator" if message.text == BTN_ADMIN else "Rahbar"
+    url = ADMIN_WEB_APP_URL if message.text == BTN_ADMIN else MANAGER_WEB_APP_URL
+
+    if url.startswith("https://"):
+        await message.answer(
+            f"✅ <b>{role_label}</b> rejimi tanlandi. Web App ochish uchun quyidagi tugmadan foydalaning:",
+            parse_mode="HTML",
+            reply_markup=build_role_keyboard(),
+        )
+    else:
+        await message.answer(
+            f"⚠️ <b>{role_label}</b> uchun Web App havolasi (`ADMIN_WEB_APP_URL` / `MANAGER_WEB_APP_URL` / `WEB_APP_URL`) hali sozlanmagan.",
+            parse_mode="HTML",
+            reply_markup=build_role_keyboard(),
+        )
 
 
 @router.business_message()
